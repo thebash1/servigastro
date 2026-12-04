@@ -1,6 +1,6 @@
 -- ============================================================================
--- ServiGastro SaaS - Migración Inicial Multi-Tenant (PostgreSQL 16 + Supabase)
--- Desarrollado por JKA Devs S.A.S. (Aguachica, Cesar, Colombia)
+-- ServiGastro - Migración Inicial Multi-Tenant (PostgreSQL 16 + Supabase)
+-- Desarrollado por KoreLabs S.A.S. (Aguachica, Cesar, Colombia)
 -- ============================================================================
 -- Características clave:
 --   * Aislamiento multi-tenant por tenant_id + Row Level Security (RLS)
@@ -43,8 +43,8 @@ CREATE TABLE IF NOT EXISTS public.tenants (
   email TEXT NOT NULL,
   dian_resolution TEXT NOT NULL,
   invoice_prefix TEXT NOT NULL DEFAULT 'POS',
-  plan_id TEXT NOT NULL DEFAULT 'freemium'
-    CHECK (plan_id IN ('freemium', 'basico', 'pro', 'premium')),
+  license_model TEXT NOT NULL DEFAULT 'one_time_license'
+    CHECK (license_model IN ('one_time_license')),
   billing_cycle_month TEXT NOT NULL DEFAULT TO_CHAR(NOW() AT TIME ZONE 'America/Bogota', 'YYYY-MM')
     CHECK (billing_cycle_month ~ '^\d{4}-(0[1-9]|1[0-2])$'),
   monthly_order_sequence INTEGER NOT NULL DEFAULT 0
@@ -114,12 +114,11 @@ CREATE TRIGGER trg_users_updated_at
   FOR EACH ROW
   EXECUTE FUNCTION public.set_updated_at();
 
--- 2.4 Products (Carta digital con 7 categorías exactas e integración Medusa.js)
+-- 2.4 Products (Carta digital con 7 categorías exactas)
 CREATE TABLE IF NOT EXISTS public.products (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
   branch_id UUID NOT NULL REFERENCES public.branches(id) ON DELETE CASCADE,
-  medusa_product_id TEXT,
   name TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
   category TEXT NOT NULL
@@ -345,9 +344,6 @@ CREATE INDEX IF NOT EXISTS idx_products_tenant_branch_category
   ON public.products (tenant_id, branch_id, category)
   WHERE available = TRUE;
 
-CREATE INDEX IF NOT EXISTS idx_products_medusa_id
-  ON public.products (tenant_id, medusa_product_id)
-  WHERE medusa_product_id IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_products_low_stock
   ON public.products (tenant_id, branch_id, stock_quantity)
@@ -409,8 +405,7 @@ CREATE INDEX IF NOT EXISTS idx_audit_logs_details_gin
 -- 4. SECUENCIACIÓN ATÓMICA DE TURNOS POR TENANT Y CICLO MENSUAL
 -- ============================================================================
 -- Bloquea la fila del tenant con FOR UPDATE para evitar condiciones de carrera
--- bajo alta concurrencia, reinicia el contador al cambiar de mes (YYYY-MM) y
--- valida el cupo mensual según el plan de suscripción activo.
+-- bajo alta concurrencia y reinicia el contador al cambiar de mes (YYYY-MM).
 CREATE OR REPLACE FUNCTION public.next_tenant_turn(
   p_tenant_id UUID,
   p_cycle TEXT
@@ -423,8 +418,6 @@ AS $$
 DECLARE
   v_current_cycle TEXT;
   v_current_seq INTEGER;
-  v_plan_id TEXT;
-  v_max_orders INTEGER;
   v_next_turn INTEGER;
 BEGIN
   IF p_cycle IS NULL OR p_cycle !~ '^\d{4}-(0[1-9]|1[0-2])$' THEN
@@ -433,8 +426,8 @@ BEGIN
   END IF;
 
   -- Bloqueo exclusivo a nivel de fila para garantizar atomicidad en concurrencia
-  SELECT billing_cycle_month, monthly_order_sequence, plan_id
-    INTO v_current_cycle, v_current_seq, v_plan_id
+  SELECT billing_cycle_month, monthly_order_sequence
+    INTO v_current_cycle, v_current_seq
     FROM public.tenants
    WHERE id = p_tenant_id
      FOR UPDATE;
@@ -444,25 +437,11 @@ BEGIN
       USING ERRCODE = 'P0002';
   END IF;
 
-  -- Reinicio automático al cambiar de ciclo mensual
+  -- Reinicio automático al cambiar de ciclo mensual (sin topes bajo licencia única)
   IF v_current_cycle <> p_cycle THEN
     v_next_turn := 1;
   ELSE
     v_next_turn := v_current_seq + 1;
-  END IF;
-
-  -- Cupo mensual según estrategia de planes (NULL = ilimitado)
-  v_max_orders := CASE v_plan_id
-    WHEN 'freemium' THEN 100
-    WHEN 'basico'   THEN 1000
-    WHEN 'pro'      THEN 2500
-    WHEN 'premium'  THEN NULL
-    ELSE 100
-  END;
-
-  IF v_max_orders IS NOT NULL AND v_next_turn > v_max_orders THEN
-    RAISE EXCEPTION 'Cupo mensual alcanzado (% pedidos) para el plan %.', v_max_orders, v_plan_id
-      USING ERRCODE = 'P0001';
   END IF;
 
   UPDATE public.tenants
