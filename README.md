@@ -1,63 +1,62 @@
-# ServiGastro — Plataforma Web Monolítica para Restaurantes y Bares
+# ServiGastro — Plataforma Web Desacoplada para Restaurantes y Bares
 
 **Desarrollado por KoreLabs S.A.S.**
 
-ServiGastro es un aplicativo web diseñado para digitalizar y unificar el flujo completo de atención gastronómica y control administrativo de **restaurantes, bares y gastrobares**: carta digital con 7 categorías y turnos organizados, cocina (KDS FIFO), entrega en mesa por meseros, caja POS **exclusivamente en efectivo**, facturación POS en PDF con envío automático al correo del cliente, control de inventario y panel gerencial con analítica financiera y transferencia de titularidad del negocio.
+ServiGastro digitaliza y unifica el flujo completo de atención gastronómica y control administrativo de **restaurantes, bares y gastrobares**: carta digital con 7 categorías y turnos organizados en vivo, cocina (KDS FIFO en tiempo real vía WebSockets), entrega en mesa por meseros, caja POS **exclusivamente en efectivo**, facturación POS térmica en PDF con envío automático al correo del cliente, control de inventario y panel gerencial con analítica financiera, múltiples sucursales y transferencia de titularidad del negocio.
 
 ---
 
 ## Enfoque y Modelo de Negocio
 
-ServiGastro está enfocado en comercios gastronómicos que requieren coordinar en tiempo real a clientes, cocina, meseros, caja física y administración desde una sola plataforma multi-tenant y multi-sucursal.
-
-- **Licencia de Pago Único ($1,000 USD):** Adquisición del producto mediante un **único pago de $1,000 dólares estadounidenses (USD)** por el derecho de uso e implementación de la plataforma completa, sin cuotas recurrentes de suscripción.
+- **Licencia de Pago Único ($1,000 USD):** Adquisición del producto completo mediante un **único pago de $1,000 dólares estadounidenses (USD)**, sin suscripciones mensuales ni límites artificiales de pedidos, personal o sucursales.
 - **Mantenimiento del Software:** Servicio adicional con costo estimado y cotizado por **KoreLabs S.A.S.** para soporte técnico continuo, actualizaciones, mantenimiento evolutivo, respaldos y acompañamiento operativo.
-- **Desarrollo de Nuevas Funcionalidades a Medida:** Capacidad de diseñar e incorporar nuevas funcionalidades, módulos o personalizaciones propuestas por el cliente —tanto **antes** de iniciar la puesta en marcha como **después** de estar operando con el producto—, bajo estimación previa de **KoreLabs S.A.S.**
+- **Desarrollo de Nuevas Funcionalidades a Medida:** Capacidad de diseñar e incorporar nuevos módulos, integraciones o personalizaciones propuestas por el cliente —antes o después de iniciar la operación del producto—, bajo cotización de **KoreLabs S.A.S.**
 
 ---
 
-## Arquitectura y Patrones de Diseño
+## Arquitectura Desacoplada (Monorepo npm workspaces)
 
-- **Arquitectura por Features (Vertical Slices)** bajo `src/features/`:
-  - `auth/` — Autenticación, RBAC y contrato obligatorio de Términos y Condiciones (Ley 1581/2012, Ley 527/1999, Ley 1480/2011, Ley 23/1982).
-  - `menu/` — Carta digital responsiva con barra de navegación de 7 categorías (`Entradas`, `Menú Infantil`, `Desayunos`, `Almuerzos`, `Comida`, `Bebidas`, `Licores`), carrito, turnos organizados y notificación de factura enviada al correo.
-  - `orders/` — Máquina de estados del pedido y asignación secuencial de turnos por ciclo mensual.
-  - `kitchen/` — Pantalla KDS para cocinero (cola FIFO, iniciar preparación y marcar como terminada).
-  - `waiter/` — Tablero de meseros para recoger órdenes listas en cocina y marcarlas como entregadas en mesa.
-  - `cashier/` — Caja POS en dinero físico (apertura/cierre/arqueo de turno, cobro en efectivo con cálculo de cambio, sin pagos en línea).
-  - `invoices/` — Vista previa tipo tirilla POS, descarga en PDF (`pdf-lib`) y envío/recompartición a correo electrónico.
-  - `subscriptions/` — Módulo técnico de parametrización de capacidades, cuotas operativas y alianzas comerciales en código (`src/features/subscriptions/plans.ts`).
-  - `admin/` — Panel de administración (KPIs de ventas, promedios mensuales de ventas y gastos, CRUD de usuarios + **Transferencia de Super Admin** por venta del negocio, inventario, sucursales y configuración).
+El frontend y el backend están completamente separados para optimizar rendimiento, escalabilidad e independencia de despliegues en producción:
 
-- **Patrones de Diseño Aplicados**:
-  1. **Strategy Pattern**: Parametrización de capacidades (`src/features/subscriptions/plans.ts`), estrategias de caché (`Redis` vs `MemoryFallback` en `src/core/cache/redis-cache.ts`) y estrategias de correo (`SMTP` vs `LocalOutbox` en `src/core/mail/mailer.ts`).
-  2. **State Pattern**: Ciclo de vida estricto de órdenes con control por rol (`src/features/orders/order-state.ts`).
-  3. **Observer Pattern**: Bus de eventos de dominio (`src/core/patterns/event-bus.ts`) que dispara invalidación de caché Redis y auditoría sin acoplar módulos.
-  4. **Repository + Singleton Pattern**: Capa de persistencia (`src/core/db/store.ts`, `pg-pool.ts`, `supabase.ts`).
-  5. **Adapter Pattern**: Integración desacoplada con Medusa.js (`src/core/commerce/medusa-adapter.ts`) usando `@medusajs/js-sdk`.
+- **`apps/api/` — Backend NestJS sobre Express (`:4000`):**
+  - `src/modules/auth/` — Autenticación con hashing `scrypt`, cookies firmadas `httpOnly` HMAC-SHA256, `SessionAuthGuard`, `RolesGuard` y contrato obligatorio de Términos y Condiciones.
+  - `src/modules/menu/` — Catálogo cacheado de 7 categorías (`Entradas`, `Menú Infantil`, `Desayunos`, `Almuerzos`, `Comida`, `Bebidas`, `Licores`).
+  - `src/modules/orders/` — Máquina de estados (`ORDER_STATE_MACHINE`) con control por rol y turnos secuenciales por ciclo mensual.
+  - `src/modules/cashier/` — Caja POS estrictamente en dinero físico (turnos, movimientos, arqueo, cálculo de cambio y descuento automático de inventario).
+  - `src/modules/invoices/` — Generación de tirillas POS térmicas en PDF (`pdf-lib`) y envío/reenvío al correo electrónico (`nodemailer` / bandeja local).
+  - `src/modules/admin/` — Analítica financiera cacheada, gastos, inventario, CRUD de usuarios + **Transferencia de Super Admin**, sucursales y alianzas.
+  - `src/realtime/` — Gateway **Socket.IO** (`@nestjs/websockets`) para sincronización instantánea entre Cliente, Cocina (KDS), Meseros, Caja y Admin.
+  - `src/core/` — Configuración, Redis Cache (**Strategy + Proxy**), Mailer (**Strategy**), PDF, pools listos para **Supabase / PostgreSQL** y almacén local JSON (Repository Pattern).
+
+- **`apps/web/` — Frontend SPA con Vite 6 + React 19 + shadcn/ui (`:5173` dev / `:3000` Nginx prod):**
+  - Consume la API desacoplada vía cliente HTTP configurable (`VITE_API_URL` o proxy `/api`) con `credentials: "include"` y cliente **Socket.IO** (`src/lib/realtime.ts`).
+  - Primitivas UI accesibles (`Radix UI` + `shadcn/ui` + `Tailwind CSS v4`) y fuentes locales (`@fontsource/inter`, `@fontsource/jetbrains-mono`).
+
+- **`packages/shared/` — Contratos y Dominio Compartido (`@servigastro/shared`):**
+  - Tipos TypeScript, esquemas de validación `Zod`, máquina de estados `ORDER_STATE_MACHINE`, formateadores (`COP`, `USD`, `America/Bogota`), licencia comercial de KoreLabs S.A.S. y Términos Legales.
 
 ---
 
 ## Stack Tecnológico
 
-- **Frontend / Monolito**: Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui (Radix UI + Lucide icons).
-- **Base de Datos**: PostgreSQL 16 + Supabase (`supabase/migrations/001_initial_schema.sql`) con modelo relacional multi-tenant (RLS) + columnas `JSONB` no relacionales para metadatos, historial de estados y payloads DIAN.
-- **Caché**: Redis (`ioredis`) con degradación controlada a caché TTL en memoria si `REDIS_URL` no está configurado.
-- **Comercio**: Adaptador compatible con Medusa.js (`@medusajs/js-sdk`).
-- **Facturación POS y Correo**: Generación de PDF térmico POS (`pdf-lib`) + envío SMTP (`nodemailer`) con bandeja de salida local para pruebas sin credenciales.
-- **Contenedores**: `Dockerfile` multi-stage + `docker-compose.yml` (Next.js + PostgreSQL 16 + Redis 7 + perfil opcional `medusa`).
+- **Backend:** NestJS 11 sobre Express (`@nestjs/platform-express`), TypeScript, `helmet`, `compression`, `cookie-parser`, `@nestjs/event-emitter`, Socket.IO, `zod`, `pdf-lib`, `nodemailer`.
+- **Frontend:** Vite 6, React 19, React Router v7, TypeScript, Tailwind CSS v4, shadcn/ui (Radix UI + Lucide icons), `socket.io-client`.
+- **Base de Datos y Caché:** Esquema multi-tenant con RLS listo para **Supabase / PostgreSQL 16** (`supabase/migrations/001_initial_schema.sql`), persistencia local inmediata en `.data/servigastro-db.json` y **Redis 7** (`ioredis`) con degradación controlada a caché TTL en memoria.
+- **Contenedores:** Dockerfiles multi-stage independientes (`apps/api/Dockerfile` y `apps/web/Dockerfile` con Nginx) + `docker-compose.yml`.
 
 ---
 
-## Inicio Rápido (Modo Local Inmediato)
+## Inicio Rápido (Modo Local)
 
 ```bash
-cd servigastro
 npm install
 npm run dev
 ```
 
-Abre [http://localhost:3000](http://localhost:3000). Si no configuras `.env`, el sistema crea automáticamente una base local persistente en `.data/servigastro-db.json` con datos de demostración de **Brasa & Sazón Resto-Bar (Aguachica, Cesar)**.
+- **Frontend (Vite):** [http://localhost:5173](http://localhost:5173)
+- **Backend API (NestJS + Express):** [http://localhost:4000/api/health](http://localhost:4000/api/health)
+
+Si no configuras `.env`, el backend crea automáticamente una base local persistente en `.data/servigastro-db.json` con datos de demostración de **Brasa & Sazón Resto-Bar (Aguachica, Cesar)**.
 
 ### Cuentas de Demostración (Contraseña para todas: `123456`)
 
@@ -66,21 +65,17 @@ Abre [http://localhost:3000](http://localhost:3000). Si no configuras `.env`, el
 | **Super Admin (Propietario)** | `superadmin@servigastro.co` | `/admin` (incluye Transferir Super Admin) |
 | **Administrador** | `admin@servigastro.co` | `/admin`, `/cashier`, `/kitchen`, `/waiter` |
 | **Caja** | `caja@servigastro.co` | `/cashier` (arqueo y cobro en efectivo) |
-| **Cocinero** | `cocina@servigastro.co` | `/kitchen` (cola FIFO de comandas) |
+| **Cocinero** | `cocina@servigastro.co` | `/kitchen` (cola FIFO KDS en vivo) |
 | **Mesero** | `mesero@servigastro.co` | `/waiter` (recogida y entrega a mesas) |
 | **Cliente** | `cliente@servigastro.co` | `/menu` (carta 7 categorías, turnos y facturas) |
 
 ---
 
-## Despliegue con Docker (PostgreSQL + Redis + App)
+## Despliegue en Producción con Docker
 
 ```bash
 cp .env.example .env
-docker compose up --build
+docker compose up -d --build
 ```
 
-Para levantar además el perfil opcional de Medusa.js:
-
-```bash
-docker compose --profile medusa up --build
-```
+Levanta servicios independientes para **PostgreSQL 16**, **Redis 7**, **API NestJS + Express (`:4000`)** y **Frontend Vite + Nginx (`:3000`)**.
