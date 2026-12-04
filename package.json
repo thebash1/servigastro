@@ -8,8 +8,8 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "npm run build --workspace=@servigastro/shared && concurrently -n api,web -c cyan,green \"npm run dev --workspace=@servigastro/api\" \"npm run dev --workspace=@servigastro/web\"",
-    "dev:api": "npm run build --workspace=@servigastro/shared && npm run dev --workspace=@servigastro/api",
+    "dev": "npm run build --workspace=@servigastro/shared && npm run build --workspace=@servigastro/api && concurrently -k -n api,web -c cyan,green \"npm run dev --workspace=@servigastro/api\" \"npm run dev --workspace=@servigastro/web\"",
+    "dev:api": "npm run build --workspace=@servigastro/shared && npm run build --workspace=@servigastro/api && npm run dev --workspace=@servigastro/api",
     "dev:web": "npm run build --workspace=@servigastro/shared && npm run dev --workspace=@servigastro/web",
     "build": "npm run build --workspace=@servigastro/shared && npm run build --workspace=@servigastro/api && npm run build --workspace=@servigastro/web",
     "start:api": "npm run start --workspace=@servigastro/api",

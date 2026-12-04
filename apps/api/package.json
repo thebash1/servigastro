@@ -4,7 +4,7 @@
   "private": true,
   "description": "ServiGastro Backend API — NestJS sobre Express (KoreLabs S.A.S.)",
   "scripts": {
-    "dev": "tsx watch src/main.ts",
+    "dev": "node -e \"if(!require('fs').existsSync('dist/main.js')) require('child_process').execSync('tsc -p tsconfig.json',{stdio:'inherit'})\" && concurrently -k -r \"tsc -p tsconfig.json --watch --preserveWatchOutput\" \"node --watch dist/main.js\"",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -39,7 +39,6 @@
     "@types/node": "^22.13.5",
     "@types/nodemailer": "^6.4.17",
     "@types/pg": "^8.11.11",
-    "tsx": "^4.19.3",
     "typescript": "^5.8.2"
   }
 }
