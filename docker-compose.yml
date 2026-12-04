@@ -1,8 +1,8 @@
 # ============================================================================
-# ServiGastro SaaS - Orquestación Docker Compose
-# Servicios: PostgreSQL 16, Redis 7, ServiGastro Web (Next.js) y Medusa.js (opcional)
-# Uso estándar:         docker compose up -d --build
-# Con Medusa.js activo: docker compose --profile medusa up -d --build
+# ServiGastro — Orquestación Docker Compose (Arquitectura Desacoplada)
+# Desarrollado por KoreLabs S.A.S.
+# Servicios: PostgreSQL 16, Redis 7, API NestJS+Express (:4000) y Web Vite+Nginx (:3000)
+# Uso: docker compose up -d --build
 # ============================================================================
 
 services:
@@ -48,11 +48,11 @@ services:
     networks:
       - servigastro-net
 
-  servigastro-web:
+  servigastro-api:
     build:
       context: .
-      dockerfile: Dockerfile
-    container_name: servigastro-web
+      dockerfile: apps/api/Dockerfile
+    container_name: servigastro-api
     restart: unless-stopped
     depends_on:
       postgres:
@@ -60,85 +60,61 @@ services:
       redis:
         condition: service_healthy
     ports:
-      - "${APP_PORT:-3000}:3000"
+      - "${API_PORT:-4000}:4000"
     environment:
       NODE_ENV: production
-      PORT: 3000
-      HOSTNAME: "0.0.0.0"
+      API_PORT: 4000
       TZ: America/Bogota
-      NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-ServiGastro}
-      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
-      AUTH_SECRET: ${AUTH_SECRET:-servigastro-jka-devs-super-secret-key-change-in-production}
+      APP_NAME: ${APP_NAME:-ServiGastro}
+      AUTH_SECRET: ${AUTH_SECRET:-servigastro-korelabs-super-secret-key-change-in-production}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000,http://localhost:5173}
       DATABASE_URL: "postgresql://${POSTGRES_USER:-servigastro}:${POSTGRES_PASSWORD:-servigastro_dev_2026}@postgres:5432/${POSTGRES_DB:-servigastro}"
       REDIS_URL: "redis://redis:6379"
-      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
       SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
-      MEDUSA_BACKEND_URL: ${MEDUSA_BACKEND_URL:-}
-      MEDUSA_PUBLISHABLE_KEY: ${MEDUSA_PUBLISHABLE_KEY:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
-      SMTP_FROM: ${SMTP_FROM:-facturacion@servigastro.co}
+      SMTP_FROM: ${SMTP_FROM:-facturacion@korelabs.co}
+    volumes:
+      - api_data:/app/.data
     healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/api/health || exit 1"]
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:4000/api/health || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 20s
+      start_period: 15s
     networks:
       - servigastro-net
 
-  medusa-commerce:
-    profiles:
-      - medusa
-    image: node:22-alpine
-    container_name: servigastro-medusa
+  servigastro-web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-}
+    container_name: servigastro-web
     restart: unless-stopped
-    working_dir: /server
     depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
+      servigastro-api:
         condition: service_healthy
     ports:
-      - "${MEDUSA_PORT:-9000}:9000"
-    environment:
-      NODE_ENV: production
-      TZ: America/Bogota
-      DATABASE_URL: "postgresql://${POSTGRES_USER:-servigastro}:${POSTGRES_PASSWORD:-servigastro_dev_2026}@postgres:5432/${POSTGRES_DB:-servigastro}"
-      REDIS_URL: "redis://redis:6379"
-      JWT_SECRET: ${MEDUSA_JWT_SECRET:-servigastro-medusa-jwt-secret-change-me}
-      COOKIE_SECRET: ${MEDUSA_COOKIE_SECRET:-servigastro-medusa-cookie-secret-change-me}
-      STORE_CORS: ${MEDUSA_STORE_CORS:-http://localhost:3000}
-      ADMIN_CORS: ${MEDUSA_ADMIN_CORS:-http://localhost:3000,http://localhost:9000}
-      AUTH_CORS: ${MEDUSA_AUTH_CORS:-http://localhost:3000,http://localhost:9000}
-      MEDUSA_WORKER_MODE: ${MEDUSA_WORKER_MODE:-shared}
-    volumes:
-      - medusa_data:/server
-    command:
-      - sh
-      - -c
-      - |
-        if [ ! -f /server/package.json ]; then
-          echo "Inicializando instancia Medusa.js v2 conectada a PostgreSQL y Redis..."
-          npx --yes create-medusa-app@latest /server --skip-db --no-browser --db-url "$$DATABASE_URL" || true
-        fi
-        npx medusa db:migrate && npx medusa start --port 9000
+      - "${WEB_PORT:-3000}:3000"
     healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:9000/health || exit 1"]
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/ || exit 1"]
       interval: 30s
-      timeout: 10s
-      retries: 5
-      start_period: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     networks:
       - servigastro-net
 
 volumes:
   postgres_data:
   redis_data:
-  medusa_data:
+  api_data:
 
 networks:
   servigastro-net:
