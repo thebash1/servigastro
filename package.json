@@ -1,45 +1,22 @@
 {
-  "name": "servigastro-saas",
-  "version": "1.0.0",
+  "name": "servigastro",
+  "version": "2.0.0",
   "private": true,
-  "description": "ServiGastro - Plataforma SaaS monolítica para restaurantes y bares por JKA Devs S.A.S.",
+  "description": "ServiGastro — Plataforma web desacoplada (NestJS + Express & Vite + React) para restaurantes y bares por KoreLabs S.A.S.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "next lint",
-    "typecheck": "tsc --noEmit"
-  },
-  "dependencies": {
-    "@medusajs/js-sdk": "^2.4.0",
-    "@radix-ui/react-dialog": "^1.1.6",
-    "@radix-ui/react-label": "^2.1.2",
-    "@radix-ui/react-select": "^2.1.6",
-    "@radix-ui/react-slot": "^1.1.2",
-    "@radix-ui/react-switch": "^1.1.3",
-    "@radix-ui/react-tabs": "^1.1.3",
-    "@supabase/supabase-js": "^2.49.1",
-    "class-variance-authority": "^0.7.1",
-    "clsx": "^2.1.1",
-    "ioredis": "^5.5.0",
-    "lucide-react": "^0.475.0",
-    "next": "15.2.3",
-    "nodemailer": "^6.10.0",
-    "pdf-lib": "^1.17.1",
-    "pg": "^8.14.0",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "tailwind-merge": "^3.0.2",
-    "zod": "^3.24.2"
+    "dev": "npm run build --workspace=@servigastro/shared && concurrently -n api,web -c cyan,green \"npm run dev --workspace=@servigastro/api\" \"npm run dev --workspace=@servigastro/web\"",
+    "dev:api": "npm run build --workspace=@servigastro/shared && npm run dev --workspace=@servigastro/api",
+    "dev:web": "npm run build --workspace=@servigastro/shared && npm run dev --workspace=@servigastro/web",
+    "build": "npm run build --workspace=@servigastro/shared && npm run build --workspace=@servigastro/api && npm run build --workspace=@servigastro/web",
+    "start:api": "npm run start --workspace=@servigastro/api",
+    "typecheck": "npm run typecheck --workspace=@servigastro/shared && npm run typecheck --workspace=@servigastro/api && npm run typecheck --workspace=@servigastro/web",
+    "clean": "npm run clean --workspace=@servigastro/shared && npm run clean --workspace=@servigastro/api && npm run clean --workspace=@servigastro/web"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.0.9",
-    "@types/node": "^22.13.5",
-    "@types/nodemailer": "^6.4.17",
-    "@types/pg": "^8.11.11",
-    "@types/react": "^19.0.8",
-    "@types/react-dom": "^19.0.4",
-    "tailwindcss": "^4.0.9",
-    "typescript": "^5.8.2"
+    "concurrently": "^9.1.2"
   }
 }
